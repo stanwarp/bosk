@@ -57,13 +57,28 @@ jobs:
   msrv:
     name: MSRV
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       # The @ref selects the toolchain version, not a version of the action.
       - uses: dtolnay/rust-toolchain@1.65
-      - uses: Swatinem/rust-cache@v2
-      # Cargo 1.65 cannot read the committed v4 lock file; MSRV builds
-      # resolve fresh — hence no --locked in this job.
-      - run: rm -f Cargo.lock
-      - run: cargo check --no-default-features
+      # cargo 1.65 cannot read the committed v4 lock file, and resolving the
+      # manifest afresh would clone the multi-GB crates.io git index — the
+      # sparse protocol needs 1.68+ (measured: >30 min). The pure path
+      # compiles with zero dependencies, so swapping in a dependency-free
+      # manifest checks exactly the code `--no-default-features` builds,
+      # with no registry access at all.
+      - run: |
+          rm Cargo.lock
+          printf '%s\n' \
+            '[package]' \
+            'name = "bosk"' \
+            'version = "0.0.0"' \
+            'edition = "2021"' \
+            'rust-version = "1.65"' \
+            'autobenches = false' \
+            '' \
+            '[lib]' \
+            'path = "src/lib.rs"' \
+            > Cargo.toml
+          cargo test
