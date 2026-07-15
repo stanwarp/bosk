@@ -1,0 +1,53 @@
+[package]
+name = "bosk"
+version = "0.1.0"
+edition = "2021"
+# Verified: the pure-Rust path compiles and passes tests on 1.65 (let-else).
+# The onnx/catboost features track their own, higher MSRVs.
+rust-version = "1.65"
+description = "Pure-Rust LightGBM inference: parses the text model format directly — no FFI, zero deps. Optional ONNX Runtime and CatBoost backends behind the same small Model trait."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/stanwarp/bosk"
+readme = "README.md"
+keywords = ["lightgbm", "catboost", "gbdt", "inference", "onnx"]
+categories = ["science", "algorithms"]
+# CLAUDE.md holds internal dev notes — keep it out of the published crate.
+exclude = ["CLAUDE.md"]
+
+# docs.rs builds with default features, but `onnx` pulls a prebuilt ONNX Runtime
+# via network, which the docs.rs sandbox blocks. Build docs for the pure-Rust
+# path so they don't fail.
+[package.metadata.docs.rs]
+no-default-features = true
+
+[lib]
+name = "bosk"
+path = "src/lib.rs"
+
+[features]
+# `onnx`/`catboost` pull native backends; consumers that can't compile these for
+# their target (e.g. a musl cross-build) should set `default-features = false`
+# to get the dependency-light pure-Rust LightGBM path.
+default = ["onnx", "catboost"]
+onnx = ["dep:ort"]
+catboost = ["dep:catboost-rust"]
+
+[dependencies]
+# `tls-rustls` replaces the default `tls-native` so cross-compile targets
+# without a musl openssl sysroot work. Keeps `download-binaries` so ort-sys
+# pulls prebuilt ONNX Runtime at build time.
+ort = { version = "2.0.0-rc.12", default-features = false, features = ["std", "ndarray", "tracing", "download-binaries", "tls-rustls", "copy-dylibs", "api-24"], optional = true }
+catboost-rust = { version = "0.4", optional = true }
+
+# Bench-only. Not part of the published dependency surface (dev-dependencies are
+# stripped from what consumers resolve) and not compiled by the MSRV job, which
+# runs `cargo check` without `--all-targets`. `default-features = false` drops
+# the plotters/HTML report tree; `cargo_bench_support` is what `cargo bench`
+# needs. Benches target the always-on pure-Rust lgb path, so they run under
+# `cargo bench --no-default-features` with zero native toolchains.
+[dev-dependencies]
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "predict"
+harness = false

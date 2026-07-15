@@ -1,0 +1,7 @@
+# Pin formatting so `cargo fmt` is reproducible for all contributors,
+# independent of any global ~/.rustfmt.toml.
+max_width = 70
+array_width = 70
+chain_width = 70
+fn_call_width = 70
+short_array_element_width_threshold = 20

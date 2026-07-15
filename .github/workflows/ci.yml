@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new run supersedes the in-flight one for the same PR/branch; runs on
+# main are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The flagship zero-dependency path: fast, no native toolchains needed.
+  pure:
+    name: pure-Rust LightGBM path
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+      - run: cargo test --locked --no-default-features
+      - run: RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --locked --no-default-features --no-deps
+
+  # Full build with the native onnx/catboost backends. ort downloads a
+  # prebuilt ONNX Runtime and catboost-rust a prebuilt libcatboostmodel —
+  # both need network access at build time.
+  all-features:
+    name: onnx + catboost backends
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --all-features --all-targets -- -D warnings
+      - run: cargo test --locked --all-features
+      - run: RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --locked --all-features --no-deps
+
+  # Minimum supported Rust version (pure path only; the native backends
+  # track their own MSRVs).
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # The @ref selects the toolchain version, not a version of the action.
+      - uses: dtolnay/rust-toolchain@1.65
+      - uses: Swatinem/rust-cache@v2
+      # Cargo 1.65 cannot read the committed v4 lock file; MSRV builds
+      # resolve fresh — hence no --locked in this job.
+      - run: rm -f Cargo.lock
+      - run: cargo check --no-default-features
