@@ -11,8 +11,7 @@ repository = "https://github.com/stanwarp/bosk"
 readme = "README.md"
 keywords = ["lightgbm", "catboost", "gbdt", "inference", "onnx"]
 categories = ["science", "algorithms"]
-# CLAUDE.md holds internal dev notes — keep it out of the published crate.
-exclude = ["CLAUDE.md"]
+exclude = ["CLAUDE.md", ".github"]
 
 # docs.rs builds with default features, but `onnx` pulls a prebuilt ONNX Runtime
 # via network, which the docs.rs sandbox blocks. Build docs for the pure-Rust

@@ -35,6 +35,32 @@ jobs:
       - run: cargo test --locked --no-default-features
       - run: RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links" cargo doc --locked --no-default-features --no-deps
 
+  # Lints and docs are platform-independent — the Linux job covers them.
+  pure-portability:
+    name: pure-Rust path on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --no-default-features
+
+  # Dry-run of `cargo publish`, including a build from the packaged sources.
+  package:
+    name: cargo package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo package --locked
+
   # Full build with the native onnx/catboost backends. ort downloads a
   # prebuilt ONNX Runtime and catboost-rust a prebuilt libcatboostmodel —
   # both need network access at build time.
@@ -60,6 +86,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # Fails when the manifest's MSRV moves without this job following.
+      - run: grep -Fq 'rust-version = "1.65"' Cargo.toml
       # The @ref selects the toolchain version, not a version of the action.
       - uses: dtolnay/rust-toolchain@1.65
       # cargo 1.65 cannot read the committed v4 lock file, and resolving the
