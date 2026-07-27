@@ -206,10 +206,7 @@ impl Model for OnnxModel {
             features.iter().map(|&v| v as f32).collect();
         let n = flat.len();
         let out = self.run(flat, 1, n)?;
-        out.into_iter().next().ok_or_else(|| Error::Backend {
-            backend: "onnx",
-            message: "empty prediction".into(),
-        })
+        Ok(out[0])
     }
 
     /// Runs the whole batch as a single `[N, n_features]` inference rather than
