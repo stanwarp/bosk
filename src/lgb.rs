@@ -475,36 +475,44 @@ impl LgbModel {
             if line.starts_with("Tree=") {
                 break;
             }
-            if let Some(v) = line.strip_prefix("objective=") {
-                objective = Objective::parse(v, i + 1)?;
-            } else if let Some(v) =
-                line.strip_prefix("max_feature_idx=")
-            {
-                let m: usize =
-                    parse_scalar(v, "max_feature_idx", i + 1)?;
-                // LightGBM stores feature indices as C ints; anything larger
-                // is a corrupt file (and `m + 1` below must not overflow).
-                if m >= i32::MAX as usize {
-                    return Err(Error::Parse {
-                        line: i + 1,
-                        message: format!(
-                            "max_feature_idx = {m} is out of range"
-                        ),
-                    });
-                }
-                max_feature_idx = Some(m);
-            } else if let Some(v) = line.strip_prefix("num_class=") {
-                let n: usize = parse_scalar(v, "num_class", i + 1)?;
-                if n > 1 {
-                    return Err(Error::Unsupported {
-                        message: format!(
-                            "multiclass model (num_class={n}); only \
-                             single-output models are supported"
-                        ),
-                    });
-                }
-            } else if *line == "average_output" {
+            if *line == "average_output" {
                 average_output = true;
+                continue;
+            }
+            let Some((key, v)) = line.split_once('=') else {
+                continue;
+            };
+            match key {
+                "objective" => {
+                    objective = Objective::parse(v, i + 1)?;
+                }
+                "max_feature_idx" => {
+                    let m: usize = parse_scalar(v, key, i + 1)?;
+                    // LightGBM stores feature indices as C ints; anything
+                    // larger is a corrupt file (and `m + 1` below must not
+                    // overflow).
+                    if m >= i32::MAX as usize {
+                        return Err(Error::Parse {
+                            line: i + 1,
+                            message: format!(
+                                "max_feature_idx = {m} is out of range"
+                            ),
+                        });
+                    }
+                    max_feature_idx = Some(m);
+                }
+                "num_class" => {
+                    let n: usize = parse_scalar(v, key, i + 1)?;
+                    if n > 1 {
+                        return Err(Error::Unsupported {
+                            message: format!(
+                                "multiclass model (num_class={n}); only \
+                                 single-output models are supported"
+                            ),
+                        });
+                    }
+                }
+                _ => {}
             }
         }
 
@@ -529,63 +537,53 @@ impl LgbModel {
             let mut cat_threshold = Vec::new();
 
             while i < lines.len() && !lines[i].starts_with("Tree=") {
-                let line = lines[i];
                 let lineno = i + 1;
-                if let Some(v) = line.strip_prefix("num_leaves=") {
-                    num_leaves =
-                        Some(parse_scalar(v, "num_leaves", lineno)?);
-                } else if let Some(v) =
-                    line.strip_prefix("split_feature=")
-                {
-                    split_feature =
-                        parse_list(v, "split_feature", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("threshold=")
-                {
-                    threshold = parse_list(v, "threshold", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("decision_type=")
-                {
-                    decision_type =
-                        parse_list(v, "decision_type", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("left_child=")
-                {
-                    left_child = parse_list(v, "left_child", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("right_child=")
-                {
-                    right_child =
-                        parse_list(v, "right_child", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("leaf_value=")
-                {
-                    leaf_value = parse_list(v, "leaf_value", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("cat_boundaries=")
-                {
-                    cat_boundaries =
-                        parse_list(v, "cat_boundaries", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("cat_threshold=")
-                {
-                    cat_threshold =
-                        parse_list(v, "cat_threshold", lineno)?;
-                } else if let Some(v) =
-                    line.strip_prefix("is_linear=")
-                {
-                    let is_linear: u8 =
-                        parse_scalar(v, "is_linear", lineno)?;
-                    if is_linear != 0 {
-                        return Err(Error::Unsupported {
-                            message:
-                                "linear trees (is_linear=1) are \
-                                      not supported"
-                                    .into(),
-                        });
-                    }
-                }
+                let kv = lines[i].split_once('=');
                 i += 1;
+                let Some((key, v)) = kv else { continue };
+                match key {
+                    "num_leaves" => {
+                        num_leaves =
+                            Some(parse_scalar(v, key, lineno)?);
+                    }
+                    "split_feature" => {
+                        split_feature = parse_list(v, key, lineno)?;
+                    }
+                    "threshold" => {
+                        threshold = parse_list(v, key, lineno)?;
+                    }
+                    "decision_type" => {
+                        decision_type = parse_list(v, key, lineno)?;
+                    }
+                    "left_child" => {
+                        left_child = parse_list(v, key, lineno)?;
+                    }
+                    "right_child" => {
+                        right_child = parse_list(v, key, lineno)?;
+                    }
+                    "leaf_value" => {
+                        leaf_value = parse_list(v, key, lineno)?;
+                    }
+                    "cat_boundaries" => {
+                        cat_boundaries = parse_list(v, key, lineno)?;
+                    }
+                    "cat_threshold" => {
+                        cat_threshold = parse_list(v, key, lineno)?;
+                    }
+                    "is_linear" => {
+                        let is_linear: u8 =
+                            parse_scalar(v, key, lineno)?;
+                        if is_linear != 0 {
+                            return Err(Error::Unsupported {
+                                message:
+                                    "linear trees (is_linear=1) \
+                                          are not supported"
+                                        .into(),
+                            });
+                        }
+                    }
+                    _ => {}
+                }
             }
 
             // A section without num_leaves is not a tree body (e.g. trailing
