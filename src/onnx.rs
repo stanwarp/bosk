@@ -127,8 +127,14 @@ impl OnnxModel {
         let input = Value::from_array(([rows, n_features], flat))
             .map_err(backend)?;
 
-        let mut session =
-            self.session.lock().expect("ONNX session mutex poisoned");
+        // Poisoned = a previous run panicked mid-inference, leaving the
+        // session state suspect — so no into_inner() recovery.
+        let mut session = self.session.lock().map_err(|_| {
+            backend(
+                "session mutex poisoned by a panic in a previous \
+                 inference",
+            )
+        })?;
         let outputs =
             session.run(ort::inputs![input]).map_err(backend)?;
 
