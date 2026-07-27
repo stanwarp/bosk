@@ -154,12 +154,20 @@ mod tests {
     #[test]
     fn test_load_model_lgb_extensions() {
         // Uppercase and the conventional LightGBM `.txt` must both load.
-        for name in ["bosk_case_test.LGB", "bosk_case_test.txt"] {
-            let path = std::env::temp_dir().join(name);
+        // The copy's name embeds the process id: temp_dir() is shared
+        // with any concurrent `cargo test`. Cleanup runs before the
+        // asserts, so a failing load doesn't leak the file.
+        for ext in ["LGB", "txt"] {
+            let path = std::env::temp_dir().join(format!(
+                "bosk_case_test_{}.{ext}",
+                std::process::id()
+            ));
             std::fs::copy("tests/fixtures/tiny_binary.lgb", &path)
                 .expect("copy fixture");
-            let model = load_model(&path).expect(name);
+            let loaded = load_model(&path);
             let _ = std::fs::remove_file(&path);
+            let model =
+                loaded.unwrap_or_else(|e| panic!(".{ext}: {e}"));
             assert!(model
                 .predict(&[0.5, -0.2, 0.7, 1.1, -0.9])
                 .is_ok());
